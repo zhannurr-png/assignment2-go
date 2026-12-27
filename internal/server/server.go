@@ -1,0 +1,65 @@
+package server
+
+import (
+	"encoding/json"
+	"log"
+	"net/http"
+
+	"github.com/zhannurr-png/assignment2/internal/model"
+	"github.com/zhannurr-png/assignment2/internal/store"
+)
+
+type Server struct {
+	store *store.Store[string, string]
+}
+
+func NewServer(store *store.Store[string, string]) *Server {
+	return &Server{store: store}
+}
+func (s *Server) Routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /data", s.createPair)
+	mux.HandleFunc("GET /data", s.listPairs)
+	mux.HandleFunc("GET /data/{key}", s.getPair)
+	return mux
+}
+
+func (s *Server) createPair(w http.ResponseWriter, r *http.Request) {
+	var p model.Pair
+	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	if p.Key == "" || p.Value == "" {
+		writeError(w, http.StatusBadRequest, "key and value required")
+		return
+	}
+	s.store.Set(p.Key, p.Value)
+	writeJSON(w, http.StatusCreated, p)
+}
+
+func (s *Server) listPairs(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.store.Snapshot())
+}
+
+func (s *Server) getPair(w http.ResponseWriter, r *http.Request) {
+	key := r.PathValue("key")
+	value, ok := s.store.Get(key)
+	if !ok {
+		writeError(w, http.StatusNotFound, "key "+key+" not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, model.Pair{Key: key, Value: value})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		log.Println("write response:", err)
+	}
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, model.ErrorResponse{Error: msg})
+}
