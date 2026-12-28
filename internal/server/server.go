@@ -22,6 +22,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /data", s.listPairs)
 	mux.HandleFunc("GET /data/{key}", s.getPair)
 	mux.HandleFunc("DELETE /data/{key}", s.deletePair)
+	mux.HandleFunc("/data", methodNotAllowed("GET, POST"))
+	mux.HandleFunc("/data/{key}", methodNotAllowed("GET, DELETE"))
+	mux.HandleFunc("/", notFound)
 	return mux
 }
 
@@ -32,7 +35,7 @@ func (s *Server) createPair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.Key == "" || p.Value == "" {
-		writeError(w, http.StatusBadRequest, "key and value required")
+		writeError(w, http.StatusBadRequest, "key and value are required")
 		return
 	}
 	s.store.Set(p.Key, p.Value)
@@ -60,6 +63,17 @@ func (s *Server) deletePair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"deleted": key})
+}
+
+func methodNotAllowed(allow string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Allow", allow)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+func notFound(w http.ResponseWriter, r *http.Request) {
+	writeError(w, http.StatusNotFound, "path not found")
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
