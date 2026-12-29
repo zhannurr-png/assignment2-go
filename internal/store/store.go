@@ -41,3 +41,9 @@ func (s *Store[K, V]) Snapshot() map[K]V {
 	}
 	return result
 }
+
+func (s *Store[K, V]) Len() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return len(s.data)
+}

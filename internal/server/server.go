@@ -4,17 +4,21 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"sync/atomic"
+	"time"
 
 	"github.com/zhannurr-png/assignment2/internal/model"
 	"github.com/zhannurr-png/assignment2/internal/store"
 )
 
 type Server struct {
-	store *store.Store[string, string]
+	store   *store.Store[string, string]
+	request atomic.Int64
+	started time.Time
 }
 
 func NewServer(store *store.Store[string, string]) *Server {
-	return &Server{store: store}
+	return &Server{store: store, started: time.Now()}
 }
 func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
@@ -22,10 +26,27 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /data", s.listPairs)
 	mux.HandleFunc("GET /data/{key}", s.getPair)
 	mux.HandleFunc("DELETE /data/{key}", s.deletePair)
+	mux.HandleFunc("GET /stats", s.getStats)
 	mux.HandleFunc("/data", methodNotAllowed("GET, POST"))
 	mux.HandleFunc("/data/{key}", methodNotAllowed("GET, DELETE"))
+	mux.HandleFunc("/stats", methodNotAllowed("GET"))
 	mux.HandleFunc("/", notFound)
-	return mux
+	return s.countRequests(mux)
+}
+
+func (s *Server) countRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.request.Add(1)
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) Stats() model.Stats {
+	return model.Stats{
+		Requests:      s.request.Load(),
+		Keys:          s.store.Len(),
+		UptimeSeconds: int64(time.Since(s.started).Seconds()),
+	}
 }
 
 func (s *Server) createPair(w http.ResponseWriter, r *http.Request) {
@@ -63,6 +84,10 @@ func (s *Server) deletePair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"deleted": key})
+}
+
+func (s *Server) getStats(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.Stats())
 }
 
 func methodNotAllowed(allow string) http.HandlerFunc {
