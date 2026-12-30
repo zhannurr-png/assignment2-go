@@ -12,14 +12,15 @@ import (
 )
 
 type Server struct {
-	store   *store.Store[string, string]
-	request atomic.Int64
-	started time.Time
+	store    *store.Store[string, string]
+	requests atomic.Int64
+	started  time.Time
 }
 
 func NewServer(store *store.Store[string, string]) *Server {
 	return &Server{store: store, started: time.Now()}
 }
+
 func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /data", s.createPair)
@@ -36,14 +37,14 @@ func (s *Server) Routes() http.Handler {
 
 func (s *Server) countRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.request.Add(1)
+		s.requests.Add(1)
 		next.ServeHTTP(w, r)
 	})
 }
 
 func (s *Server) Stats() model.Stats {
 	return model.Stats{
-		Requests:      s.request.Load(),
+		Requests:      s.requests.Load(),
 		Keys:          s.store.Len(),
 		UptimeSeconds: int64(time.Since(s.started).Seconds()),
 	}
